@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bier-Angebote</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#e08a00">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bier">
+<style>
+  :root{--bg:#fffaf0;--card:#fff;--ink:#2a2118;--mute:#7a6a55;--amber:#e08a00;--amber-d:#b36b00;--red:#d0342c;--line:#eadfc8}
+  @media (prefers-color-scheme:dark){:root{--bg:#1c1710;--card:#292217;--ink:#f3e9d6;--mute:#b3a58c;--line:#3d3322}}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--amber);color:#2a1a00;padding:14px 16px;position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:20px}
+  main{max-width:820px;margin:0 auto;padding:12px}
+  .demo{background:#fff3cd;color:#664d03;border:1px solid #ffe69c;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+  .panel h2{margin:0 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  input[type=text],select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;flex:1;min-width:140px}
+  button{padding:9px 14px;border:0;border-radius:8px;background:var(--amber);color:#2a1a00;font:inherit;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);font-weight:400}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px;user-select:none}
+  .chip.on{background:var(--amber);border-color:var(--amber);color:#2a1a00;font-weight:600}
+  .offer{display:grid;grid-template-columns:1fr auto;gap:4px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+  .offer.fav{border-color:var(--amber);box-shadow:0 0 0 2px #e08a0033}
+  .name{font-weight:700;font-size:17px}
+  .sub{color:var(--mute);font-size:13px}
+  .price{text-align:right}
+  .price b{font-size:22px;color:var(--red)}
+  .price s{color:var(--mute);font-size:13px;display:block}
+  .badge{display:inline-block;background:var(--red);color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;margin-left:6px}
+  .star{cursor:pointer;font-size:20px;background:none;border:0;padding:0 4px 0 0}
+  .empty{text-align:center;color:var(--mute);padding:30px 10px}
+  label.inline{display:flex;gap:6px;align-items:center;font-size:14px}
+  small.note{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1>🍺 Bier-Angebote Deutschland</h1></header>
+<main>
+  <div class="demo" id="demo" hidden>Demo data: these offers and stores are generated samples, not real prices. Connect a real offer feed (see <code>loadOffers()</code> in this file) to go live.</div>
+
+  <section class="panel">
+    <h2>1 · Your location</h2>
+    <div class="row">
+      <button id="gps">📍 Use my location</button>
+      <input type="text" id="place" placeholder="or PLZ / city, e.g. 80331 or Köln" list="cities">
+      <button class="ghost" id="go">Search</button>
+    </div>
+    <datalist id="cities"></datalist>
+    <div class="row" style="margin-top:10px">
+      <label class="inline">Radius <input type="range" id="radius" min="1" max="50" value="10"> <b id="rv">10</b> km</label>
+    </div>
+    <div class="sub" id="where" style="margin-top:6px">No location set.</div>
+  </section>
+
+  <section class="panel">
+    <h2>2 · Favourite beers</h2>
+    <div class="chips" id="brands"></div>
+    <div class="row" style="margin-top:10px">
+      <label class="inline"><input type="checkbox" id="onlyfav"> Only my favourites</label>
+      <select id="packf" style="max-width:190px">
+        <option value="">All pack sizes</option>
+        <option value="crate">Crate (10+ bottles)</option>
+        <option value="six">6-pack &amp; small packs (2–9)</option>
+        <option value="single">Single bottle / can</option>
+        <option value="other">Other (keg, large, unknown)</option>
+      </select>
+      <select id="type" style="max-width:170px"><option value="">All types</option></select>
+      <select id="sort" style="max-width:190px">
+        <option value="ppl">Cheapest per litre</option>
+        <option value="disc">Biggest discount</option>
+        <option value="dist">Nearest</option>
+        <option value="end">Ending soon</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>3 · Alerts</h2>
+    <div class="row">
+      <button id="notify" class="ghost">🔔 Enable alerts for favourites</button>
+      <small class="note" id="notestat"></small>
+    </div>
+    <small class="note">Alerts fire while this page is open (checked every 10 min). Background push needs a small server; that is the next step.</small>
+  </section>
+
+  <div id="list"></div>
+</main>
+
+<script>
+/* ---------- Beer catalogue (Germany) ---------- */
+const BEERS = [
+  ["Krombacher","Pils"],["Bitburger","Pils"],["Warsteiner","Pils"],["Veltins","Pils"],
+  ["Beck's","Pils"],["König Pilsener","Pils"],["Radeberger","Pils"],["Paulaner","Weißbier"],
+  ["Erdinger","Weißbier"],["Franziskaner","Weißbier"],["Weihenstephaner","Weißbier"],["Schneider Weisse","Weißbier"],
+  ["Augustiner","Helles"],["Tegernseer","Helles"],["Hacker-Pschorr","Helles"],["Löwenbräu","Helles"],
+  ["Köstritzer","Schwarzbier"],["Jever","Pils"],["Flensburger","Pils"],["Astra","Pils"],
+  ["Kölsch (Gaffel)","Kölsch"],["Früh Kölsch","Kölsch"],["Altbier (Diebels)","Alt"],["Clausthaler","Alkoholfrei"],
+  ["Erdinger Alkoholfrei","Alkoholfrei"],["Schöfferhofer Grapefruit","Radler"]
+].map(([brand,type])=>({brand,type}));
+
+const STORE_CHAINS = ["Edeka","Rewe","Kaufland","Lidl","Aldi Nord","Aldi Süd","Penny","Netto","Getränke Hoffmann","trinkgut"];
+
+const CITIES = {
+  "Berlin":[52.52,13.405],"Hamburg":[53.551,9.994],"München":[48.137,11.575],"Köln":[50.938,6.96],
+  "Frankfurt":[50.11,8.682],"Stuttgart":[48.775,9.182],"Düsseldorf":[51.228,6.774],"Leipzig":[51.34,12.375],
+  "Dresden":[51.05,13.738],"Nürnberg":[49.453,11.077],"Hannover":[52.375,9.732],"Bremen":[53.079,8.802],
+  "Dortmund":[51.514,7.468],"Essen":[51.455,7.012],"Freiburg":[47.999,7.842],"Rostock":[54.092,12.099]
+};
+
+/* ---------- Data layer: replace loadOffers() with a real feed ---------- */
+/* Must return {demo:boolean, stores:[{id,chain,lat,lon,addr}], offers:[{id,storeId,brand,type,pack,litres,price,regular,from,to}]}
+   Real options: a backend scraping/licensing Marktguru / kaufDA / supermarket flyers, or your own offers.json. */
+async function loadOffers(){
+  try{
+    const r = await fetch("offers.json",{cache:"no-store"});
+    if(r.ok){ const j = await r.json(); j.demo=false; return j; }
+  }catch(e){}
+  return demoData();
+}
+
+function rng(seed){return()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296}}
+function demoData(){
+  const rand = rng(42), stores=[], offers=[];
+  const today = new Date(); today.setHours(0,0,0,0);
+  const day = n => new Date(today.getTime()+n*864e5).toISOString().slice(0,10);
+  let sid=0, oid=0;
+  for(const [city,[la,lo]] of Object.entries(CITIES)){
+    const n = 7;
+    for(let i=0;i<n;i++){
+      const chain = STORE_CHAINS[Math.floor(rand()*STORE_CHAINS.length)];
+      const ang = rand()*6.283, d = rand()*0.17;
+      const s = {id:++sid,chain,lat:la+Math.sin(ang)*d*0.7,lon:lo+Math.cos(ang)*d,addr:city+" · "+chain};
+      stores.push(s);
+      const k = 3+Math.floor(rand()*4);
+      const used = new Set();
+      for(let j=0;j<k;j++){
+        const b = BEERS[Math.floor(rand()*BEERS.length)];
+        if(used.has(b.brand)) continue; used.add(b.brand);
+        const crate = rand()<0.6;
+        const packs = crate ? [["Kasten 20×0.5 l",10],["Kasten 24×0.33 l",7.92],["Kasten 11×0.5 l",5.5]] : [["6×0.5 l",3],["Fass 5 l",5]];
+        const [pack,litres] = packs[Math.floor(rand()*packs.length)];
+        const reg = Math.round((litres*(1.15+rand()*0.6))*100)/100;
+        const price = Math.round(reg*(0.72+rand()*0.18)*100)/100;
+        const from = Math.floor(rand()*4)-2;
+        offers.push({id:++oid,storeId:s.id,brand:b.brand,type:b.type,pack,litres,price,regular:reg,from:day(from),to:day(from+2+Math.floor(rand()*6))});
+      }
+    }
+  }
+  return {demo:true,stores,offers};
+}
+
+/* ---------- State ---------- */
+const $ = id=>document.getElementById(id);
+const LS = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+let DATA={stores:[],offers:[]}, storeById={};
+let favs = new Set(LS.get("favs",[]));
+let loc = LS.get("loc",null);          // {lat,lon,label}
+let radius = LS.get("radius",10);
+let notified = new Set(LS.get("notified",[]));
+
+const km = (a,b,c,d)=>{const R=6371,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b);
+  const h=Math.sin(dl/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const eur = n=>n.toFixed(2).replace(".",",")+" €";
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function activeOffers(){
+  const today=new Date().toISOString().slice(0,10);
+  return DATA.offers.filter(o=>o.from<=today && o.to>=today).map(o=>{
+    const s=storeById[o.storeId];
+    return {...o,store:s,dist:loc?km(loc.lat,loc.lon,s.lat,s.lon):null,
+      ppl:o.price/o.litres,disc:o.regular&&o.regular>o.price?Math.round((1-o.price/o.regular)*100):0};
+  });
+}
+function nearbyOffers(){
+  const seen=new Set();
+  return activeOffers().filter(o=>!loc || o.dist<=radius).sort((a,b)=>(a.dist??0)-(b.dist??0)).filter(o=>{
+    const k=o.store.chain+"|"+String(o.id).replace(/^[^-]*-/,"");if(seen.has(k))return false;seen.add(k);return true});
+}
+
+/* ---------- Rendering ---------- */
+function renderBrands(){
+  const brands=[...new Set([...DATA.offers.map(o=>o.brand),...favs])].sort((a,b)=>a.localeCompare(b,"de"));
+  $("brands").innerHTML=brands.map(b=>`<span class="chip ${favs.has(b)?"on":""}" data-b="${esc(b)}">${favs.has(b)?"★ ":""}${esc(b)}</span>`).join("");
+}
+function render(){
+  $("where").textContent = loc ? `📍 ${loc.label} · within ${radius} km` : "No location set — showing offers everywhere.";
+  $("rv").textContent = radius;
+  let list = nearbyOffers();
+  if($("onlyfav").checked) list=list.filter(o=>favs.has(o.brand));
+  if($("type").value) list=list.filter(o=>o.type===$("type").value);
+  if($("packf").value) list=list.filter(o=>packKind(o)===$("packf").value);
+  const sort=$("sort").value;
+  list.sort((a,b)=> sort==="disc"?b.disc-a.disc : sort==="dist"?(a.dist??0)-(b.dist??0) : sort==="end"?a.to.localeCompare(b.to) : a.ppl-b.ppl);
+  // favourites first inside any sort
+  list.sort((a,b)=>(favs.has(b.brand)?1:0)-(favs.has(a.brand)?1:0));
+  $("list").innerHTML = list.length ? list.map(o=>`
+    <div class="offer ${favs.has(o.brand)?"fav":""}">
+      <div>
+        <div class="name"><button class="star" data-b="${esc(o.brand)}" title="Favourite">${favs.has(o.brand)?"★":"☆"}</button>${esc(o.brand)}${o.disc?`<span class="badge">−${o.disc}%</span>`:`<span class="badge" style="background:var(--amber-d)">Angebot</span>`}</div>
+        <div class="sub">${esc(o.type)} · ${esc(o.pack)}</div>
+        <div class="sub">🏪 ${esc(o.store.chain)}${o.dist!=null?` · ${DATA.demo?"":"~"}${o.dist.toFixed(1)} km`:""} · until ${o.to.split("-").reverse().slice(0,2).join(".")}.</div>
+      </div>
+      <div class="price"><b>${eur(o.price)}</b>${o.regular>o.price?`<s>${eur(o.regular)}</s>`:""}<span class="sub">${eur(o.ppl)}/l</span></div>
+    </div>`).join("")
+    : `<div class="empty">No offers match. Try a larger radius or turn off “Only my favourites”.</div>`;
+}
+
+/* ---------- Location ---------- */
+function setLoc(l){loc=l;LS.set("loc",l);render();checkAlerts(false)}
+$("gps").onclick=()=>{
+  if(!navigator.geolocation) return alert("Geolocation not supported.");
+  navigator.geolocation.getCurrentPosition(
+    p=>setLoc({lat:p.coords.latitude,lon:p.coords.longitude,label:"Your position"}),
+    ()=>alert("Could not get your location. Enter a PLZ or city instead."));
+};
+async function search(){
+  const q=$("place").value.trim(); if(!q) return;
+  const hit=Object.keys(CITIES).find(c=>c.toLowerCase()===q.toLowerCase());
+  if(hit) return setLoc({lat:CITIES[hit][0],lon:CITIES[hit][1],label:hit});
+  try{
+    const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=de&q="+encodeURIComponent(q));
+    const j=await r.json();
+    if(j[0]) return setLoc({lat:+j[0].lat,lon:+j[0].lon,label:j[0].display_name.split(",").slice(0,2).join(",")});
+  }catch(e){}
+  alert("Place not found. Try a city name from the list.");
+}
+$("go").onclick=search; $("place").addEventListener("keydown",e=>e.key==="Enter"&&search());
+$("radius").oninput=e=>{radius=+e.target.value;LS.set("radius",radius);render()};
+
+/* ---------- Favourites / filters ---------- */
+function toggleFav(b){favs.has(b)?favs.delete(b):favs.add(b);LS.set("favs",[...favs]);renderBrands();render()}
+$("brands").onclick=e=>{const b=e.target.dataset.b;if(b)toggleFav(b)};
+$("list").onclick=e=>{const b=e.target.dataset.b;if(b)toggleFav(b)};
+function packKind(o){
+  const m=/^(\d+)\s*[×x]/.exec(o.pack||"");
+  const n=m?+m[1]:(o.litres<=1.1?1:null);          // "0,5 l" => single; otherwise unknown
+  if(n===null||(n===1&&o.litres>1.1)||/fass|keg/i.test(o.pack||"")) return "other";
+  if(n>=10) return "crate";
+  if(n>=2) return "six";
+  return "single";
+}
+["onlyfav","type","sort","packf"].forEach(id=>$(id).onchange=render);
+
+/* ---------- Alerts ---------- */
+function updNote(){
+  const p = "Notification" in window ? Notification.permission : "unsupported";
+  $("notestat").textContent = p==="granted"?"Alerts on ✓":p==="denied"?"Blocked in browser settings":p==="unsupported"?"Not supported here":"";
+}
+$("notify").onclick=async()=>{
+  if(!("Notification" in window)) return updNote();
+  await Notification.requestPermission(); updNote(); checkAlerts(true);
+};
+function checkAlerts(manual){
+  if(!("Notification" in window)||Notification.permission!=="granted"||!favs.size) return;
+  const hits=nearbyOffers().filter(o=>favs.has(o.brand)&&!notified.has(o.id));
+  if(!hits.length){ if(manual) new Notification("No new favourite offers nearby right now"); return; }
+  hits.slice(0,3).forEach(o=>new Notification(`🍺 ${o.brand} −${o.disc}%`,{body:`${o.pack} for ${eur(o.price)} at ${o.store.chain}${o.dist!=null?` (${o.dist.toFixed(1)} km)`:""}`}));
+  hits.forEach(o=>notified.add(o.id)); LS.set("notified",[...notified]);
+}
+
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* ---------- Init ---------- */
+(async function(){
+  DATA = await loadOffers();
+  storeById = Object.fromEntries(DATA.stores.map(s=>[s.id,s]));
+  $("demo").hidden=!DATA.demo;
+  $("cities").innerHTML=Object.keys(CITIES).map(c=>`<option value="${c}">`).join("");
+  $("type").innerHTML+=[...new Set(DATA.offers.map(o=>o.type))].sort().map(t=>`<option>${t}</option>`).join("");
+  if(!DATA.demo) $("demo").outerHTML=`<div class="sub" style="margin-bottom:10px">Real offers from supermarket flyers (marktguru, unofficial) · updated ${new Date(DATA.generated).toLocaleString("de-DE")} · prices apply to the city area, so check your local store. Deposit (Pfand) usually not included.</div>`;
+  $("radius").value=radius;
+  renderBrands(); render(); updNote();
+  setInterval(()=>{ // real feeds: refetch here
+    loadOffers().then(d=>{DATA=d;storeById=Object.fromEntries(d.stores.map(s=>[s.id,s]));renderBrands();render();checkAlerts(false)});
+  },600000);
+  checkAlerts(false);
+})();
+</script>
+</body>
+</html>
