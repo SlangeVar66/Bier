@@ -13,6 +13,7 @@
   :root{--bg:#fffaf0;--card:#fff;--ink:#2a2118;--mute:#7a6a55;--amber:#e08a00;--amber-d:#b36b00;--red:#d0342c;--line:#eadfc8}
   @media (prefers-color-scheme:dark){:root{--bg:#1c1710;--card:#292217;--ink:#f3e9d6;--mute:#b3a58c;--line:#3d3322}}
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   body{margin:0;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
   header{background:var(--amber);color:#2a1a00;padding:14px 16px;position:sticky;top:0;z-index:5}
   header h1{margin:0;font-size:20px}
@@ -62,13 +63,14 @@
 
   <section class="panel">
     <h2>2 · Favourite beers</h2>
-    <div class="chips" id="brands"></div>
+    <div class="row"><button class="ghost" id="togb">Choose favourites ▾</button><small class="note" id="favsum"></small></div>
+    <div class="chips" id="brands" hidden style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px">
       <label class="inline"><input type="checkbox" id="onlyfav"> Only my favourites</label>
       <select id="packf" style="max-width:190px">
         <option value="">All pack sizes</option>
-        <option value="crate">Crate (10+ bottles)</option>
-        <option value="six">6-pack &amp; small packs (2–9)</option>
+        <option value="crate" selected>Crate (20+ bottles)</option>
+        <option value="six">Smaller packs (2–19)</option>
         <option value="single">Single bottle / can</option>
         <option value="other">Other (keg, large, unknown)</option>
       </select>
@@ -91,6 +93,7 @@
     <small class="note">Alerts fire while this page is open (checked every 10 min). Background push needs a small server; that is the next step.</small>
   </section>
 
+  <div class="sub" id="count" style="margin:0 4px 8px;font-weight:600"></div>
   <div id="list"></div>
 </main>
 
@@ -201,6 +204,8 @@ function render(){
   list.sort((a,b)=> sort==="disc"?b.disc-a.disc : sort==="dist"?(a.dist??0)-(b.dist??0) : sort==="end"?a.to.localeCompare(b.to) : a.ppl-b.ppl);
   // favourites first inside any sort
   list.sort((a,b)=>(favs.has(b.brand)?1:0)-(favs.has(a.brand)?1:0));
+  $("count").textContent = list.length+" offer"+(list.length===1?"":"s")+" found"+($("packf").value==="crate"?" · crates of 20+":"");
+  $("favsum").textContent = favs.size ? "★ "+[...favs].slice(0,4).join(", ")+(favs.size>4?" +"+(favs.size-4):"") : "None chosen yet";
   $("list").innerHTML = list.length ? list.map(o=>`
     <div class="offer ${favs.has(o.brand)?"fav":""}">
       <div>
@@ -237,13 +242,14 @@ $("radius").oninput=e=>{radius=+e.target.value;LS.set("radius",radius);render()}
 
 /* ---------- Favourites / filters ---------- */
 function toggleFav(b){favs.has(b)?favs.delete(b):favs.add(b);LS.set("favs",[...favs]);renderBrands();render()}
+$("togb").onclick=()=>{const b=$("brands");b.hidden=!b.hidden;$("togb").textContent=b.hidden?"Choose favourites ▾":"Hide list ▴"};
 $("brands").onclick=e=>{const b=e.target.dataset.b;if(b)toggleFav(b)};
 $("list").onclick=e=>{const b=e.target.dataset.b;if(b)toggleFav(b)};
 function packKind(o){
   const m=/^(\d+)\s*[×x]/.exec(o.pack||"");
   const n=m?+m[1]:(o.litres<=1.1?1:null);          // "0,5 l" => single; otherwise unknown
   if(n===null||(n===1&&o.litres>1.1)||/fass|keg/i.test(o.pack||"")) return "other";
-  if(n>=10) return "crate";
+  if(n>=20) return "crate";
   if(n>=2) return "six";
   return "single";
 }
