@@ -56,7 +56,7 @@
     </div>
     <datalist id="cities"></datalist>
     <div class="row" style="margin-top:10px">
-      <label class="inline">Radius <input type="range" id="radius" min="1" max="50" value="10"> <b id="rv">10</b> km</label>
+      <label class="inline">Radius <input type="range" id="radius" min="5" max="100" step="5" value="30"> <b id="rv">30</b> km</label>
     </div>
     <div class="sub" id="where" style="margin-top:6px">No location set.</div>
   </section>
@@ -166,7 +166,7 @@ const LS = {get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{
 let DATA={stores:[],offers:[]}, storeById={};
 let favs = new Set(LS.get("favs",[]));
 let loc = LS.get("loc",null);          // {lat,lon,label}
-let radius = LS.get("radius",10);
+let radius = LS.get("radius",30);
 let notified = new Set(LS.get("notified",[]));
 
 const km = (a,b,c,d)=>{const R=6371,t=x=>x*Math.PI/180,dl=t(c-a),dn=t(d-b);
@@ -196,10 +196,19 @@ function renderBrands(){
 function render(){
   $("where").textContent = loc ? `📍 ${loc.label} · within ${radius} km` : "No location set — showing offers everywhere.";
   $("rv").textContent = radius;
-  let list = nearbyOffers();
-  if($("onlyfav").checked) list=list.filter(o=>favs.has(o.brand));
-  if($("type").value) list=list.filter(o=>o.type===$("type").value);
-  if($("packf").value) list=list.filter(o=>packKind(o)===$("packf").value);
+  const filt=l=>{
+    if($("onlyfav").checked) l=l.filter(o=>favs.has(o.brand));
+    if($("type").value) l=l.filter(o=>o.type===$("type").value);
+    if($("packf").value) l=l.filter(o=>packKind(o)===$("packf").value);
+    return l;
+  };
+  let list = filt(nearbyOffers());
+  let emptyHtml=`<div class="empty">No offers match. Try a larger radius, or change the pack size / favourites filter.</div>`;
+  if(!list.length && loc){
+    const n=filt(activeOffers()).sort((a,b)=>a.dist-b.dist)[0];
+    if(n){const need=Math.min(100,Math.ceil(n.dist/5)*5+5);
+      emptyHtml=`<div class="empty">No offers within ${radius} km of you.<br>The nearest are in <b>${esc(n.store.addr)}</b>, about ${Math.round(n.dist)} km away.<br><br><button id="widen" data-r="${need}">Search within ${need} km</button></div>`;}
+  }
   const sort=$("sort").value;
   list.sort((a,b)=> sort==="disc"?b.disc-a.disc : sort==="dist"?(a.dist??0)-(b.dist??0) : sort==="end"?a.to.localeCompare(b.to) : a.ppl-b.ppl);
   // favourites first inside any sort
@@ -215,7 +224,7 @@ function render(){
       </div>
       <div class="price"><b>${eur(o.price)}</b>${o.regular>o.price?`<s>${eur(o.regular)}</s>`:""}<span class="sub">${eur(o.ppl)}/l</span></div>
     </div>`).join("")
-    : `<div class="empty">No offers match. Try a larger radius or turn off “Only my favourites”.</div>`;
+    : emptyHtml;
 }
 
 /* ---------- Location ---------- */
@@ -244,7 +253,9 @@ $("radius").oninput=e=>{radius=+e.target.value;LS.set("radius",radius);render()}
 function toggleFav(b){favs.has(b)?favs.delete(b):favs.add(b);LS.set("favs",[...favs]);renderBrands();render()}
 $("togb").onclick=()=>{const b=$("brands");b.hidden=!b.hidden;$("togb").textContent=b.hidden?"Choose favourites ▾":"Hide list ▴"};
 $("brands").onclick=e=>{const b=e.target.dataset.b;if(b)toggleFav(b)};
-$("list").onclick=e=>{const b=e.target.dataset.b;if(b)toggleFav(b)};
+$("list").onclick=e=>{
+  if(e.target.id==="widen"){radius=+e.target.dataset.r;LS.set("radius",radius);$("radius").value=radius;render();return}
+  const b=e.target.dataset.b;if(b)toggleFav(b)};
 function packKind(o){
   const m=/^(\d+)\s*[×x]/.exec(o.pack||"");
   const n=m?+m[1]:(o.litres<=1.1?1:null);          // "0,5 l" => single; otherwise unknown
